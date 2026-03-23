@@ -1,0 +1,6 @@
+packages:
+  - "dana-backend"
+  - "dana-frontend"
+  - "dana-analytics"
+  - "infra"
+  - "packages/*"

@@ -1,0 +1,15 @@
+{
+  "name": "dana",
+  "private": true,
+  "scripts": {
+    "build": "pnpm --filter @dana/shared build && pnpm --filter dana-analytics build && pnpm --filter dana-backend build && pnpm --filter dana-frontend build",
+    "lint": "pnpm -r run lint",
+    "test": "pnpm -r run test",
+    "dev:backend": "pnpm --filter dana-backend dev",
+    "dev:frontend": "pnpm --filter dana-frontend dev"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.15.4"
+}

@@ -1,0 +1,260 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BusinessMembershipRole {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum InventoryMovementReason {
+  ADJUSTMENT
+  SALE
+  RESTOCK
+  TRANSFER
+}
+
+model MeasureUnit {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  label     String
+  symbol    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  products Product[]
+
+  @@map("measure_units")
+}
+
+model User {
+  id             String   @id @default(uuid()) @db.Uuid
+  email          String   @unique
+  passwordHash   String?  @map("password_hash")
+  cognitoSub     String?  @unique @map("cognito_sub")
+  displayName    String?  @map("display_name")
+  isSystemAdmin  Boolean  @default(false) @map("is_system_admin")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  memberships   BusinessMembership[]
+  storeAccesses StoreUserAccess[]
+  auditLogs     AuditLog[]
+  salesAsSeller Sale[]
+
+  @@map("users")
+}
+
+model Business {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  memberships BusinessMembership[]
+  stores      Store[]
+  products    Product[]
+  auditLogs   AuditLog[]
+  sales       Sale[]
+
+  @@map("businesses")
+}
+
+model BusinessMembership {
+  id         String                  @id @default(uuid()) @db.Uuid
+  userId     String                  @map("user_id") @db.Uuid
+  businessId String                  @map("business_id") @db.Uuid
+  role       BusinessMembershipRole
+  status     MembershipStatus        @default(ACTIVE)
+  createdAt  DateTime                @default(now()) @map("created_at")
+  updatedAt  DateTime                @updatedAt @map("updated_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, businessId])
+  @@index([businessId])
+  @@map("business_memberships")
+}
+
+model Store {
+  id           String   @id @default(uuid()) @db.Uuid
+  businessId   String   @map("business_id") @db.Uuid
+  name         String
+  addressLine1 String?  @map("address_line1")
+  city         String?
+  countryCode  String?  @map("country_code") @db.Char(2)
+  latitude     Decimal? @db.Decimal(9, 6)
+  longitude    Decimal? @db.Decimal(9, 6)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  business           Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  inventoryItems     InventoryItem[]
+  inventoryMovements InventoryMovement[]
+  storeAccesses      StoreUserAccess[]
+  sales              Sale[]
+
+  @@index([businessId])
+  @@map("stores")
+}
+
+model StoreUserAccess {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  storeId   String   @map("store_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, storeId])
+  @@index([userId])
+  @@index([storeId])
+  @@map("store_user_accesses")
+}
+
+model Product {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessId     String   @map("business_id") @db.Uuid
+  sku            String
+  name           String
+  description    String?
+  attributes     Json?
+  purchasePrice  Decimal? @map("purchase_price") @db.Decimal(12, 4)
+  salePrice      Decimal  @map("sale_price") @db.Decimal(12, 4)
+  measureUnitId  String   @map("measure_unit_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  business           Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  measureUnit        MeasureUnit         @relation(fields: [measureUnitId], references: [id], onDelete: Restrict)
+  inventoryItems     InventoryItem[]
+  inventoryMovements InventoryMovement[]
+  saleLines          SaleLine[]
+  images             ProductImage[]
+
+  @@unique([businessId, sku])
+  @@index([businessId])
+  @@index([measureUnitId])
+  @@map("products")
+}
+
+model ProductImage {
+  id         String   @id @default(uuid()) @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  url        String
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_images")
+}
+
+model InventoryItem {
+  id                 String   @id @default(uuid()) @db.Uuid
+  storeId            String   @map("store_id") @db.Uuid
+  productId          String   @map("product_id") @db.Uuid
+  quantityOnHand     Int      @default(0) @map("quantity_on_hand")
+  reorderPoint       Int?     @map("reorder_point")
+  displayName        String?  @map("display_name")
+  salePriceOverride  Decimal? @map("sale_price_override") @db.Decimal(12, 4)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, productId])
+  @@index([storeId])
+  @@index([productId])
+  @@map("inventory_items")
+}
+
+model InventoryMovement {
+  id        String                   @id @default(uuid()) @db.Uuid
+  storeId   String                   @map("store_id") @db.Uuid
+  productId String                   @map("product_id") @db.Uuid
+  delta     Int
+  reason    InventoryMovementReason
+  note      String?
+  saleId    String?                  @map("sale_id") @db.Uuid
+  createdAt DateTime                 @default(now()) @map("created_at")
+
+  store   Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sale    Sale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
+
+  @@index([storeId])
+  @@index([productId])
+  @@index([saleId])
+  @@map("inventory_movements")
+}
+
+model Sale {
+  id            String   @id @default(uuid()) @db.Uuid
+  businessId    String   @map("business_id") @db.Uuid
+  storeId       String   @map("store_id") @db.Uuid
+  soldByUserId  String?  @map("sold_by_user_id") @db.Uuid
+  soldAt        DateTime @map("sold_at")
+  source        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  business           Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  store              Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  soldBy             User?               @relation(fields: [soldByUserId], references: [id], onDelete: SetNull)
+  lines              SaleLine[]
+  inventoryMovements InventoryMovement[]
+
+  @@index([storeId, soldAt])
+  @@index([businessId, soldAt])
+  @@index([soldByUserId])
+  @@index([soldByUserId, soldAt])
+  @@map("sales")
+}
+
+model SaleLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  saleId          String   @map("sale_id") @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  quantity        Int
+  unitSalePrice   Decimal  @map("unit_sale_price") @db.Decimal(12, 4)
+  unitCostAtSale  Decimal? @map("unit_cost_at_sale") @db.Decimal(12, 4)
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([saleId])
+  @@index([productId])
+  @@map("sale_lines")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  businessId String?  @map("business_id") @db.Uuid
+  action     String
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@index([businessId])
+  @@index([userId])
+  @@map("audit_logs")
+}

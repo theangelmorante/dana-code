@@ -1,0 +1,13 @@
+node_modules
+dist
+.next
+.turbo
+.env
+.env.local
+*.log
+coverage
+cdk.out
+infra/cdk.out
+.aws-sam
+.idea
+.DS_Store
